@@ -5,6 +5,7 @@ from openpyxl.formula.translate import Translator
 from openpyxl.cell.cell import MergedCell
 from copy import copy
 import io
+import re
 from datetime import datetime
 
 st.title("Dunelm Report Generator")
@@ -51,6 +52,20 @@ COLUMN_MAP = {
 }
 
 OUTPUT_COLUMNS = list(COLUMN_MAP.keys())
+
+def normalise_abort_reason(df):
+    """New exports prefix questions with their number (e.g. "Q2 - Please detail...").
+    Find the abort reason column with or without a prefix, so both formats work."""
+    target = COLUMN_MAP["Abort Reason"]
+    matches = [c for c in df.columns if re.sub(r"^Q\d+\s*-\s*", "", c).strip() == target]
+
+    if matches:
+        # If the question appears under more than one number, use whichever is filled in
+        df[target] = df[matches].apply(
+            lambda r: next((v for v in r if v.strip()), ""), axis=1
+        )
+
+    return df
 
 def map_data(df):
     def map_value(row, mapping):
@@ -177,6 +192,7 @@ def trim_sheet(ws):
 if csv_file and live_file:
 
     df = pd.read_csv(csv_file, dtype=str).fillna("")
+    df = normalise_abort_reason(df)
     av_df, narv_df = map_data(df)
 
     wb = load_workbook(live_file)
